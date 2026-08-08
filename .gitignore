@@ -1,0 +1,5 @@
+node_modules/
+db/balaka.db
+db/balaka.db-shm
+db/balaka.db-wal
+.env
