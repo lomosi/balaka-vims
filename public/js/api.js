@@ -30,6 +30,8 @@ const API = (() => {
     officerLogin: (name, officer_role, pin) => request('/auth/officer-login', { method: 'POST', body: { name, officer_role, pin } }),
     supervisorLogin: (username, password) => request('/auth/supervisor-login', { method: 'POST', body: { username, password } }),
     syncEntries: (entries) => request('/entries/sync', { method: 'POST', body: { entries } }),
+    myEntries: () => request('/entries/mine'),
+    deleteMyEntry: (id) => request(`/entries/mine/${id}`, { method: 'DELETE' }),
     summary: {
       individual: () => request('/summary/individual'),
       cluster: () => request('/summary/cluster'),

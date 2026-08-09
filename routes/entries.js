@@ -101,4 +101,57 @@ router.post('/sync', authRequired(['officer']), (req, res) => {
   res.json({ results });
 });
 
+// Officer-only: list THIS officer's own recent entries (so an AVO/AHSA can
+// find and correct a mistake they made). Scoped to their own name+role only.
+router.get('/mine', authRequired(['officer']), (req, res) => {
+  const rows = db.prepare(`
+    SELECT w.id, v.name AS vaccinator_name, w.week_start, w.created_at
+    FROM weekly_entries w
+    JOIN vaccinators v ON v.id = w.vaccinator_id
+    WHERE w.officer_name = ? AND w.officer_role = ?
+    ORDER BY w.created_at DESC
+    LIMIT 50
+  `).all(req.user.officer_name, req.user.officer_role);
+  res.json({ entries: rows });
+});
+
+// Officer-only: delete ONE of their own entries (to correct a mistake).
+// Ownership is enforced in the SQL itself - the DELETE only ever matches a
+// row whose officer_name + officer_role equal the logged-in officer's own,
+// so an AVO/AHSA can never delete someone else's entry even if they guess
+// another entry's id.
+router.delete('/mine/:id', authRequired(['officer']), (req, res) => {
+  const { id } = req.params;
+  const result = db.prepare(`
+    DELETE FROM weekly_entries
+    WHERE id = ? AND officer_name = ? AND officer_role = ?
+  `).run(id, req.user.officer_name, req.user.officer_role);
+  if (result.changes === 0) {
+    return res.status(404).json({ error: 'Entry not found, or it is not one of yours to delete' });
+  }
+  res.json({ status: 'deleted', id });
+});
+
+// Supervisor-only: list recent weekly entries (for finding one to delete).
+router.get('/', authRequired(['supervisor']), (req, res) => {
+  const rows = db.prepare(`
+    SELECT w.id, v.name AS vaccinator_name, w.week_start,
+           w.officer_name, w.officer_role, w.created_at
+    FROM weekly_entries w
+    JOIN vaccinators v ON v.id = w.vaccinator_id
+    ORDER BY w.created_at DESC
+    LIMIT 100
+  `).all();
+  res.json({ entries: rows });
+}); 
+// Supervisor-only: delete a single weekly entry by id (for correcting mistakes).
+router.delete('/:id', authRequired(['supervisor']), (req, res) => {
+  const { id } = req.params;
+  const result = db.prepare('DELETE FROM weekly_entries WHERE id = ?').run(id);
+  if (result.changes === 0) {
+    return res.status(404).json({ error: 'Entry not found' });
+  }
+  res.json({ status: 'deleted', id });
+});
+
 module.exports = router;

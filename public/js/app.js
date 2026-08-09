@@ -289,6 +289,9 @@ async function OfficerHomeView() {
 
       <h3 class="section-title">Entries Saved On This Device</h3>
       <div id="history"></div>
+
+      <h3 class="section-title">My Synced Entries (made a mistake? delete it here)</h3>
+      <div id="mine"></div>
     </div>
   `);
 
@@ -370,11 +373,12 @@ async function OfficerHomeView() {
 
     await renderSyncBar(view);
     await renderHistory(view);
-    Sync.syncNow((msg) => renderSyncBar(view, msg)).then(() => { renderSyncBar(view); renderHistory(view); });
+    Sync.syncNow((msg) => renderSyncBar(view, msg)).then(() => { renderSyncBar(view); renderHistory(view); renderMine(view); });
   };
 
   await renderSyncBar(view);
   await renderHistory(view);
+  await renderMine(view);
   Sync.watch((msg) => renderSyncBar(view, msg));
   window.addEventListener('online', () => { renderSyncBar(view); renderHistory(view); });
   window.addEventListener('offline', () => renderSyncBar(view));
@@ -421,6 +425,62 @@ async function renderHistory(view) {
     </table>
     </div>
   `;
+}
+
+// Shows entries this officer has already submitted and synced to the
+// server, each with a Delete button - so if a CV's numbers were entered
+// wrong, the AVO/AHSA can fix it themselves instead of calling the
+// district office. Requires an internet connection (it talks to the
+// server, not the on-device queue), and only ever shows/deletes this
+// officer's own entries - enforced server-side, not just hidden in the UI.
+async function renderMine(view) {
+  const box = view.querySelector('#mine');
+  if (!box) return;
+  box.innerHTML = `<p class="muted">Loading...</p>`;
+  let rows;
+  try {
+    const data = await API.myEntries();
+    rows = data.entries;
+  } catch (e) {
+    box.innerHTML = `<p class="muted">${navigator.onLine ? e.message : 'Connect to the internet to see and manage your synced entries.'}</p>`;
+    return;
+  }
+  if (!rows || rows.length === 0) {
+    box.innerHTML = `<p class="muted">No synced entries yet.</p>`;
+    return;
+  }
+  box.innerHTML = `
+    <div class="table-wrap">
+    <table class="table">
+      <thead><tr><th>CV</th><th>Week</th><th>Entered</th><th></th></tr></thead>
+      <tbody>
+        ${rows.map((r) => `
+          <tr>
+            <td>${r.vaccinator_name}</td>
+            <td>${r.week_start}</td>
+            <td>${r.created_at}</td>
+            <td><button class="btn btn-ghost btn-small" data-del="${r.id}">Delete</button></td>
+          </tr>
+        `).join('')}
+      </tbody>
+    </table>
+    </div>
+  `;
+  box.querySelectorAll('[data-del]').forEach((btn) => {
+    btn.onclick = async () => {
+      if (!confirm('Delete this entry? This cannot be undone.')) return;
+      btn.disabled = true;
+      btn.textContent = 'Deleting...';
+      try {
+        await API.deleteMyEntry(btn.dataset.del);
+        await renderMine(view);
+      } catch (e) {
+        alert(e.message);
+        btn.disabled = false;
+        btn.textContent = 'Delete';
+      }
+    };
+  });
 }
 
 // ---------- SUPERVISOR LOGIN ----------
