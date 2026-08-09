@@ -1,0 +1,93 @@
+﻿<!DOCTYPE html>
+<html>
+<head>
+<meta charset="UTF-8">
+<title>Manage Entries</title>
+<style>
+  body { font-family: sans-serif; max-width: 700px; margin: 40px auto; padding: 0 16px; }
+  input, button { padding: 8px; margin: 4px 0; font-size: 16px; }
+  table { width: 100%; border-collapse: collapse; margin-top: 20px; }
+  th, td { border: 1px solid #ccc; padding: 8px; text-align: left; }
+  button.delete { background: #c0392b; color: white; border: none; cursor: pointer; }
+  #login { margin-bottom: 20px; }
+</style>
+</head>
+<body>
+
+<h2>Manage Weekly Entries</h2>
+
+<div id="login">
+  <input id="username" placeholder="username" value="admin"><br>
+  <input id="password" type="password" placeholder="password"><br>
+  <button onclick="login()">Log In</button>
+  <div id="loginError" style="color:red"></div>
+</div>
+
+<div id="panel" style="display:none">
+  <button onclick="loadEntries()">Refresh List</button>
+  <table id="entriesTable">
+    <thead><tr><th>ID</th><th>Vaccinator</th><th>Week</th><th>Entered by</th><th>Created</th><th></th></tr></thead>
+    <tbody></tbody>
+  </table>
+</div>
+
+<script>
+let token = null;
+
+async function login() {
+  const username = document.getElementById('username').value;
+  const password = document.getElementById('password').value;
+  const res = await fetch('/api/auth/supervisor-login', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ username, password })
+  });
+  const data = await res.json();
+  if (!res.ok) {
+    document.getElementById('loginError').textContent = data.error || 'Login failed';
+    return;
+  }
+  token = data.token;
+  document.getElementById('login').style.display = 'none';
+  document.getElementById('panel').style.display = 'block';
+  loadEntries();
+}
+
+async function loadEntries() {
+  const res = await fetch('/api/entries', {
+    headers: { 'Authorization': 'Bearer ' + token }
+  });
+  const data = await res.json();
+  const tbody = document.querySelector('#entriesTable tbody');
+  tbody.innerHTML = '';
+  (data.entries || []).forEach(e => {
+    const tr = document.createElement('tr');
+    tr.innerHTML = `
+      <td>${e.id}</td>
+      <td>${e.vaccinator_name}</td>
+      <td>${e.week_start}</td>
+      <td>${e.officer_name || ''} (${e.officer_role || ''})</td>
+      <td>${e.created_at}</td>
+      <td><button class="delete" onclick="deleteEntry(${e.id})">Delete</button></td>
+    `;
+    tbody.appendChild(tr);
+  });
+}
+
+async function deleteEntry(id) {
+  if (!confirm('Delete entry #' + id + '? This cannot be undone.')) return;
+  const res = await fetch('/api/entries/' + id, {
+    method: 'DELETE',
+    headers: { 'Authorization': 'Bearer ' + token }
+  });
+  if (res.ok) {
+    loadEntries();
+  } else {
+    const data = await res.json();
+    alert('Failed: ' + (data.error || 'unknown error'));
+  }
+}
+</script>
+
+</body>
+</html>

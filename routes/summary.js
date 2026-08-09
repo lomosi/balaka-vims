@@ -77,7 +77,7 @@ router.get('/epa', (req, res) => {
 
 // Balaka District sheet equivalent: single grand-total row.
 router.get('/district', (req, res) => {
-  const row = db.prepare(`SELECT 'Balaka' AS district, ${SUM_COLS} FROM weekly_entries`).get();
+  const row = db.prepare(`SELECT 'Balaka' AS district, ${SUM_COLS} FROM weekly_entries w`).get();
   res.json(row);
 });
 
